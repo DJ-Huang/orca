@@ -13,7 +13,7 @@ import { cursorHookService } from '../../cursor/hook-service'
 import { devinHookService } from '../../devin/hook-service'
 import { dshHookService } from '../../dsh/hook-service'
 import { droidHookService } from '../../droid/hook-service'
-import { geminiHookService } from '../../gemini/hook-service'
+import { codelyHookService, geminiHookService } from './gemini-family-hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
@@ -46,6 +46,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
+  ['codely', () => codelyHookService.install()],
   ['qoder', () => qoderHookService.install()],
   ['qoder-cn', () => qoderCnHookService.install()],
   ['qwen-code', () => qwenCodeHookService.install()],
@@ -73,6 +74,7 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
   ['codex', () => codexHookService.refreshManagedScripts()],
   ['gemini', () => geminiHookService.refreshManagedScripts()],
+  ['codely', () => codelyHookService.refreshManagedScripts()],
   ['qoder', () => qoderHookService.refreshManagedScripts()],
   ['qoder-cn', () => qoderCnHookService.refreshManagedScripts()],
   ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
@@ -97,6 +99,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['openclaude', () => openClaudeHookService.remove()],
   ['codex', () => codexHookService.remove()],
   ['gemini', () => geminiHookService.remove()],
+  ['codely', () => codelyHookService.remove()],
   ['qoder', () => qoderHookService.remove()],
   ['qoder-cn', () => qoderCnHookService.remove()],
   ['qwen-code', () => qwenCodeHookService.remove()],
@@ -127,6 +130,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['openclaude', () => openClaudeHookService.getStatus()],
   ['codex', () => codexHookService.getStatus()],
   ['gemini', () => geminiHookService.getStatus()],
+  ['codely', () => codelyHookService.getStatus()],
   ['qoder', () => qoderHookService.getStatus()],
   ['qoder-cn', () => qoderCnHookService.getStatus()],
   ['qwen-code', () => qwenCodeHookService.getStatus()],

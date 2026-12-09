@@ -19,6 +19,8 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   qoder: 'qoder',
   'qoder-cn': 'qoder-cn',
   gemini: 'gemini-cli',
+  // The skills CLI has no Codely key; Orca's direct installer still targets .codely-cli roots.
+  codely: null,
   antigravity: 'antigravity',
   aider: null,
   goose: 'goose',

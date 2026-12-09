@@ -23,6 +23,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   qoder: 'Qoder CLI',
   'qoder-cn': 'Qoder CLI China',
   gemini: 'Gemini',
+  codely: 'Codely CLI',
   antigravity: 'Antigravity',
   aider: 'Aider',
   goose: 'Goose',

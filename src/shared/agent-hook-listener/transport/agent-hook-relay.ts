@@ -20,6 +20,7 @@ const AGENT_HOOK_SOURCES = [
   'qwen-code',
   'codebuddy',
   'gemini',
+  'codely',
   'antigravity',
   'amp',
   'opencode',

@@ -48,6 +48,7 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
     case 'codex':
       return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
     case 'gemini':
+    case 'codely':
       return eventName === 'BeforeAgent'
     case 'antigravity':
       return eventName === 'PreInvocation'
@@ -112,6 +113,7 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
     case 'devin':
       return eventName === 'Stop'
     case 'gemini':
+    case 'codely':
       return eventName === 'AfterAgent'
     case 'amp':
       return eventName === 'agent.end'
@@ -231,6 +233,7 @@ export function extractToolFields(
     case 'codex':
       return extractCodexToolFields(eventName, hookPayload)
     case 'gemini':
+    case 'codely':
       return extractGeminiToolFields(eventName, hookPayload)
     case 'antigravity':
       return extractAntigravityToolFields(eventName, hookPayload)

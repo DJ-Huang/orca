@@ -208,6 +208,7 @@ function buildAgentResumeInvocation(
     case 'zcode':
     case 'cursor':
     case 'gemini':
+    case 'codely':
     case 'grok':
     case 'hermes':
     case 'devin':

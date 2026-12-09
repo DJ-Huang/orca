@@ -139,6 +139,12 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/google-gemini/gemini-cli'
     },
     {
+      id: 'codely',
+      label: translate('auto.lib.agent.catalog.codely_label', 'Codely CLI'),
+      cmd: 'codely',
+      homepageUrl: 'https://www.npmjs.com/package/@unity-china/codely-cli'
+    },
+    {
       id: 'antigravity',
       label: translate('auto.lib.agent.catalog.691dd11789', 'Antigravity'),
       cmd: 'agy',

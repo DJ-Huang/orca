@@ -11,7 +11,10 @@ import { createDroidSessionResumeState } from '../scanners/droid/session-scanner
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
 import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
 import { createCodebuddySessionResumeState } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
-import { createGeminiJsonlSessionResumeState } from '../scanners/gemini/session-scanner-gemini-parsers'
+import {
+  createGeminiFamilyJsonlSessionResumeState,
+  createGeminiJsonlSessionResumeState
+} from '../scanners/gemini/session-scanner-gemini-parsers'
 import { createCopilotSessionResumeState } from '../scanners/copilot/session-scanner-copilot-parser'
 import { createCursorSessionResumeState } from '../scanners/cursor/session-scanner-cursor-parser'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
@@ -74,6 +77,11 @@ function resumableStateFactoryFor(
     case 'gemini':
       return candidate.file.path.endsWith('.jsonl')
         ? (messages) => createGeminiJsonlSessionResumeState(candidate.file, messages)
+        : null
+    case 'codely':
+      return candidate.file.path.endsWith('.jsonl')
+        ? (messages) =>
+            createGeminiFamilyJsonlSessionResumeState('codely', candidate.file, messages)
         : null
     case 'antigravity':
       return (messages) => createAntigravitySessionResumeState(candidate.file, messages)

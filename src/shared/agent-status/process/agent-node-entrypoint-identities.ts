@@ -52,5 +52,11 @@ export const EXACT_NODE_ENTRYPOINT_IDENTITIES: readonly {
     pattern: /(?:^|\/)node_modules\/@moonshot-ai\/kimi-code\/dist\/main\.mjs$/,
     agent: 'kimi',
     processName: 'kimi'
+  },
+  // Codely CLI ships Gemini CLI's bundle under its own scoped package; `bundle/gemini.js` alone is generic.
+  {
+    pattern: /(?:^|\/)@unity-china\/codely-cli\/bundle\/gemini(?:\.bun)?\.js$/,
+    agent: 'codely',
+    processName: 'codely'
   }
 ]

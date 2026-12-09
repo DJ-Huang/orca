@@ -24,17 +24,22 @@ import { parseJsonObject } from '../../parsing/session-json-object'
 import { extractContentText } from '../../parsing/session-scanner-text-normalization'
 import { tokenTotal } from '../../parsing/session-scanner-token-values'
 
-export async function parseGeminiSessionFile(
+/** Codely CLI forks Gemini CLI and writes the same session documents under its own home. */
+export type GeminiFamilyAgent = 'gemini' | 'codely'
+
+export async function parseGeminiFamilySessionFile(
+  agent: GeminiFamilyAgent,
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink,
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   if (file.path.endsWith('.jsonl')) {
-    return parseGeminiJsonlSessionFile(file, platform, messages)
+    return parseGeminiFamilyJsonlSessionFile(agent, file, platform, messages)
   }
 
-  return parseGeminiSessionDocument(
+  return parseGeminiFamilySessionDocument(
+    agent,
     file,
     openTranscriptReadStream(file.path, {}, 'scan'),
     platform,
@@ -44,7 +49,17 @@ export async function parseGeminiSessionFile(
   )
 }
 
-export async function parseGeminiSessionContent(
+export async function parseGeminiSessionFile(
+  file: FileWithMtime,
+  platform: NodeJS.Platform = process.platform,
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
+): Promise<AiVaultSession | null> {
+  return parseGeminiFamilySessionFile('gemini', file, platform, messages, signal)
+}
+
+export async function parseGeminiFamilySessionContent(
+  agent: GeminiFamilyAgent,
   file: FileWithMtime,
   content: string,
   platform: NodeJS.Platform = process.platform,
@@ -52,17 +67,28 @@ export async function parseGeminiSessionContent(
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   if (file.path.endsWith('.jsonl')) {
-    return parseGeminiJsonlSessionLines({
+    return parseGeminiFamilyJsonlSessionLines(agent, {
       file,
       lines: remoteSessionContentLines(content, signal),
       platform,
       options
     })
   }
-  return parseGeminiJsonSessionContent(file, content, platform, options)
+  return parseGeminiJsonSessionContent(agent, file, content, platform, options)
+}
+
+export async function parseGeminiSessionContent(
+  file: FileWithMtime,
+  content: string,
+  platform: NodeJS.Platform = process.platform,
+  options: ResumableParseFinalizeOptions = {},
+  signal?: AbortSignal
+): Promise<AiVaultSession | null> {
+  return parseGeminiFamilySessionContent('gemini', file, content, platform, options, signal)
 }
 
 function parseGeminiJsonSessionContent(
+  agent: GeminiFamilyAgent,
   file: FileWithMtime,
   content: string,
   platform: NodeJS.Platform,
@@ -74,7 +100,7 @@ function parseGeminiJsonSessionContent(
     return null
   }
   const accumulator = createAccumulator({
-    agent: 'gemini',
+    agent,
     file,
     sessionId: extractString(record.sessionId) ?? sessionIdFromFileName(file.path),
     messages
@@ -87,7 +113,8 @@ function parseGeminiJsonSessionContent(
   return finalizeSession(accumulator, platform, options)
 }
 
-export async function parseGeminiJsonlSessionFile(
+export async function parseGeminiFamilyJsonlSessionFile(
+  agent: GeminiFamilyAgent,
   file: FileWithMtime,
   platform: NodeJS.Platform,
   messages?: TranscriptMessageSink
@@ -96,7 +123,7 @@ export async function parseGeminiJsonlSessionFile(
     input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
     crlfDelay: Infinity
   })
-  return parseGeminiJsonlSessionLines({ file, lines, platform, messages })
+  return parseGeminiFamilyJsonlSessionLines(agent, { file, lines, platform, messages })
 }
 
 function consumeGeminiJsonlRecordLine(accumulator: SessionAccumulator, line: string): void {
@@ -119,13 +146,14 @@ function consumeGeminiJsonlRecordLine(accumulator: SessionAccumulator, line: str
 }
 
 // Only JSONL is resumable; legacy Gemini documents are rewritten and require a whole-file read.
-export function createGeminiJsonlSessionResumeState(
+export function createGeminiFamilyJsonlSessionResumeState(
+  agent: GeminiFamilyAgent,
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): ResumableSessionParseState {
   return accumulatorFoldResumeState(
     createAccumulator({
-      agent: 'gemini',
+      agent,
       file,
       sessionId: sessionIdFromFileName(file.path),
       messages
@@ -134,14 +162,24 @@ export function createGeminiJsonlSessionResumeState(
   )
 }
 
-export async function parseGeminiJsonlSessionLines(args: {
-  file: FileWithMtime
-  lines: AsyncIterable<string> | Iterable<string>
-  platform: NodeJS.Platform
-  options?: ResumableParseFinalizeOptions
+export function createGeminiJsonlSessionResumeState(
+  file: FileWithMtime,
   messages?: TranscriptMessageSink
-}): Promise<AiVaultSession | null> {
-  const state = createGeminiJsonlSessionResumeState(args.file, args.messages)
+): ResumableSessionParseState {
+  return createGeminiFamilyJsonlSessionResumeState('gemini', file, messages)
+}
+
+export async function parseGeminiFamilyJsonlSessionLines(
+  agent: GeminiFamilyAgent,
+  args: {
+    file: FileWithMtime
+    lines: AsyncIterable<string> | Iterable<string>
+    platform: NodeJS.Platform
+    options?: ResumableParseFinalizeOptions
+    messages?: TranscriptMessageSink
+  }
+): Promise<AiVaultSession | null> {
+  const state = createGeminiFamilyJsonlSessionResumeState(agent, args.file, args.messages)
   for await (const line of args.lines) {
     state.consumeLine(line)
   }
@@ -173,7 +211,8 @@ export function consumeGeminiMessage(
   }
 }
 
-export async function parseGeminiSessionDocument(
+export async function parseGeminiFamilySessionDocument(
+  agent: GeminiFamilyAgent,
   file: FileWithMtime,
   bytes: AsyncIterable<Buffer>,
   platform: NodeJS.Platform,
@@ -188,7 +227,7 @@ export async function parseGeminiSessionDocument(
     create: () => {
       messages?.reset?.()
       return createAccumulator({
-        agent: 'gemini',
+        agent,
         file,
         sessionId: sessionIdFromFileName(file.path),
         messages
@@ -206,4 +245,23 @@ export async function parseGeminiSessionDocument(
   updateTimeline(accumulator, extractString(record.startTime))
   updateTimeline(accumulator, extractString(record.lastUpdated))
   return finalizeSession(accumulator, platform, options)
+}
+
+export async function parseGeminiSessionDocument(
+  file: FileWithMtime,
+  bytes: AsyncIterable<Buffer>,
+  platform: NodeJS.Platform,
+  options: ResumableParseFinalizeOptions,
+  signal?: AbortSignal,
+  messages?: TranscriptMessageSink
+): Promise<AiVaultSession | null> {
+  return parseGeminiFamilySessionDocument(
+    'gemini',
+    file,
+    bytes,
+    platform,
+    options,
+    signal,
+    messages
+  )
 }

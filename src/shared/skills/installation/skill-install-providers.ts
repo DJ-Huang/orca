@@ -38,6 +38,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'codely',
+    displayName: 'Codely CLI',
+    globalSegments: ['.codely-cli', 'skills'],
+    workspaceSegments: null
+  },
+  {
     id: 'droid',
     displayName: 'Droid',
     globalSegments: ['.factory', 'skills'],

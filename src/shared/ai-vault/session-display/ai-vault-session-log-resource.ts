@@ -39,6 +39,7 @@ const logFileResolvers = {
   'prime-agent': jsonlLog,
   cursor: jsonlLog,
   gemini: (filePath) => jsonLog(filePath) ?? jsonlLog(filePath),
+  codely: (filePath) => jsonLog(filePath) ?? jsonlLog(filePath),
   antigravity: jsonlLog,
   rovo: (filePath) =>
     getRuntimePathBasename(filePath) === 'metadata.json'

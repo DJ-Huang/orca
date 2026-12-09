@@ -199,6 +199,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'Qoder CLI CN': 'qoder-cn',
   'Qoder CLI China': 'qoder-cn',
   'Gemini CLI': 'gemini',
+  'Codely CLI': 'codely',
   'GitHub Copilot': 'copilot',
   Grok: 'grok',
   Devin: 'devin',

@@ -22,6 +22,7 @@ export type AiVaultDeleteSessionResult =
 // Exclude Antigravity/Kimi registries (Antigravity lacks IDs), Codex indexes/hardlink aliases (one-sided deletion reappears), and OpenCode 1.17.x SQLite rows.
 export const AI_VAULT_DELETABLE_AGENTS = [
   'gemini',
+  'codely',
   'copilot',
   'cursor',
   'hermes',

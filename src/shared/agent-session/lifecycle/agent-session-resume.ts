@@ -17,6 +17,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'qoder-cn',
   'qwen-code',
   'gemini',
+  'codely',
   'antigravity',
   'opencode',
   'opencode2',
@@ -214,6 +215,7 @@ export function extractAgentProviderSession(
       return id ? withTranscriptPath({ key: 'session_id', id }, payload) : null
     }
     case 'gemini':
+    case 'codely':
     case 'droid':
     // Why: Kimi Code posts a Claude-shaped `session_id` (e.g. session_<uuid>).
     // falls through

@@ -24,6 +24,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'omp',
   'prime-agent',
   'gemini',
+  'codely',
   'antigravity',
   'aider',
   'goose',

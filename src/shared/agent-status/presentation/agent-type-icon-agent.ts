@@ -18,6 +18,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   qoder: true,
   'qoder-cn': true,
   gemini: true,
+  codely: true,
   antigravity: true,
   aider: true,
   goose: true,

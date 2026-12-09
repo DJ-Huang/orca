@@ -6,7 +6,11 @@ import type { HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 
-export function normalizeGeminiEvent(
+/** Gemini CLI and its Codely fork emit the same lifecycle events and payload fields. */
+export type GeminiFamilySource = 'gemini' | 'codely'
+
+export function normalizeGeminiFamilyEvent(
+  source: GeminiFamilySource,
   state: HookListenerState,
   eventName: unknown,
   promptText: string,
@@ -32,20 +36,30 @@ export function normalizeGeminiEvent(
   const snapshot = resolveToolState(
     state,
     paneKey,
-    extractToolFields('gemini', eventName, hookPayload),
-    { resetOnNewTurn: isNewTurnEvent('gemini', eventName) }
+    extractToolFields(source, eventName, hookPayload),
+    { resetOnNewTurn: isNewTurnEvent(source, eventName) }
   )
 
   return normalizeAgentStatusPayload({
     state: stateName,
     prompt: resolvePrompt(state, paneKey, promptText, {
-      resetOnNewTurn: isNewTurnEvent('gemini', eventName)
+      resetOnNewTurn: isNewTurnEvent(source, eventName)
     }),
-    agentType: 'gemini',
+    agentType: source,
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput
   })
+}
+
+export function normalizeGeminiEvent(
+  state: HookListenerState,
+  eventName: unknown,
+  promptText: string,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): ParsedAgentStatusPayload | null {
+  return normalizeGeminiFamilyEvent('gemini', state, eventName, promptText, paneKey, hookPayload)
 }

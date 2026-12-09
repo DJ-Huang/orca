@@ -14,6 +14,7 @@ export const AI_VAULT_AGENTS = [
   'prime-agent',
   'cursor',
   'gemini',
+  'codely',
   'antigravity',
   'rovo',
   'copilot',
@@ -88,6 +89,7 @@ export const AI_VAULT_AGENT_LABELS = {
   kimi: 'Kimi',
   muse: 'Muse',
   jcode: 'Jcode',
+  codely: 'Codely CLI',
   kiro: 'Kiro'
 } as const satisfies Record<AiVaultAgent, string>
 

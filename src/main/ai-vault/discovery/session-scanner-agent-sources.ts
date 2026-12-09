@@ -19,6 +19,7 @@ import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/prov
 import { isKiroSessionMetadataPath } from '../scanners/kiro/session-scanner-kiro-parser'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
+import { CODELY_AGENT_SOURCE } from '../scanners/codely/session-scanner-codely-sources'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import {
   claudeProjectsRootDirs,
@@ -141,6 +142,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       ]),
     extensions: ['.json', '.jsonl']
   },
+  codely: CODELY_AGENT_SOURCE,
   copilot: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(options.copilotSessionsDir ?? COPILOT_SESSIONS_DIR, wslHomeDirs, [

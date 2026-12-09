@@ -2,7 +2,7 @@ import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/re
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceRowFactReader } from '../../../../../../shared/workspace-view/workspace-row-filters'
@@ -13,7 +13,6 @@ import {
   isDetachedHeadWorkspace
 } from '../../../../../../shared/worktree/visibility/workspace-kinds'
 import { isWorkspaceOwnedBySomeoneElse } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   hiddenProjectRowFacts,
@@ -46,7 +45,7 @@ export function buildDesktopWorkspaceRowFactReader(
   return {
     isArchived: (worktree) => worktree.isArchived || isWorktreeRetiredByRemoval(worktree),
     ...hiddenProjectRowFacts(inputs.hiddenProjects),
-    isFolderWorkspace: (worktree) => parseWorkspaceKey(worktree.id)?.type === 'folder',
+    isFolderWorkspace: (worktree) => worktree.id.length > 7 && worktree.id.startsWith('folder:'),
     repoId: (worktree) => worktree.repoId,
     hostId,
     isOtherClient: (worktree) =>

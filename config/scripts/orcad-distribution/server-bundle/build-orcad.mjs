@@ -35,7 +35,6 @@ import { materializeWatcherPackage } from './orcad-watcher-package.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
-import { stageOrcadLinearSdk } from './orcad-linear-sdk-package.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import {
   ORCAD_EMOJI_SHORTCODE_DATASET,
@@ -62,7 +61,10 @@ import {
   NODE_RUNTIME_PIN
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { findSlotProblems, readManifest } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
-import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
+import {
+  agentBrowserDependencyBinaryPath,
+  orcadAgentBrowserNativeName
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
@@ -96,12 +98,16 @@ const PREBUILDS_DIR = process.env.ORCAD_PREBUILDS_DIR
 if (!PREBUILDS_DIR) {
   throw new Error('ORCAD_PREBUILDS_DIR is required; run `pnpm build:orcad`')
 }
+const AGENT_BROWSER_LIBC = BUILD_TARGET.endsWith('-musl') ? 'musl' : 'glibc'
 const AGENT_BROWSER_NAME = orcadAgentBrowserNativeName(
   targetPlatform,
   targetArch,
-  BUILD_TARGET.endsWith('-musl') ? 'musl' : 'glibc'
+  AGENT_BROWSER_LIBC
 )
-const AGENT_BROWSER_SOURCE = join(ROOT, 'node_modules', 'agent-browser', 'bin', AGENT_BROWSER_NAME)
+const AGENT_BROWSER_SOURCE = join(
+  ROOT,
+  ...agentBrowserDependencyBinaryPath(targetPlatform, targetArch, AGENT_BROWSER_LIBC)
+)
 const AGENT_BROWSER_OUTPUT = join(OUT_DIR, AGENT_BROWSER_NAME)
 const WATCHER_MODULE_DIR = join(OUT_DIR, 'node_modules', '@parcel', 'watcher')
 
@@ -193,11 +199,7 @@ stageOrcadWindowsSecurity(ROOT, OUT_DIR, BUILD_TARGET, undefined, undefined, {
 })
 const emojiDatasetOutput = join(OUT_DIR, ORCAD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDatasetOutput), { recursive: true })
-copyFileSync(
-  createRequire(import.meta.url).resolve('emojibase-data/en/shortcodes/emojibase.json'),
-  emojiDatasetOutput
-)
-await stageOrcadLinearSdk(ROOT, OUT_DIR)
+copyFileSync(join(ROOT, 'src/shared/text/emojibase-en-shortcodes.json'), emojiDatasetOutput)
 // The desktop template omits it: ~10 MB per target, and orcad already treats it as optional.
 if (existsSync(AGENT_BROWSER_SOURCE) && process.env.ORCAD_OMIT_AGENT_BROWSER !== '1') {
   copyFileSync(AGENT_BROWSER_SOURCE, AGENT_BROWSER_OUTPUT)

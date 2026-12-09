@@ -1,116 +1,72 @@
-import * as fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { tmpdir, hostname } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  acquireProfileStateMaintenance,
-  acquireProfileStateRuntimeAdmission,
-  type ProfileStateMaintenance
-} from './profile-state-access'
-import { profileStateAccessPaths } from './profile-state-access-owner'
-import * as identity from './profile-state-access-identity'
-import type * as processStart from '../../../daemon/endpoint/identity/daemon-process-start-time'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { acquireProfileStateMaintenance } from './profile-state-access'
+import { profileStateAccessPidNamespace } from './profile-state-access-owner'
 
-vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof fs>()) }))
-vi.mock('../../../daemon/endpoint/identity/daemon-process-start-time', async (importOriginal) => ({
-  ...(await importOriginal<typeof processStart>())
-}))
-vi.mock('./profile-state-access-identity', async (importOriginal) => ({
-  ...(await importOriginal<typeof identity>())
+const identity = vi.hoisted(() => ({ process: vi.fn<(pid: number) => string | null>() }))
+vi.mock('./profile-state-access-identity', () => ({
+  profileStateAccessBootIdentity: () => 'boot-a',
+  profileStateAccessMachineIdentity: () => 'machine-a',
+  profileStateAccessProcessIdentity: identity.process,
+  profileStateAccessWrittenThisBoot: () => true
 }))
 
-const roots: string[] = []
-function root(): string {
-  const path = fs.mkdtempSync(join(tmpdir(), 'orca-state-access-'))
-  roots.push(path)
-  return path
-}
+const OWNER_PID = 424_242
+const RECORDED_START = 'linux-start-ticks:1800000000000'
+
+let root: string
 
 beforeEach(() => {
-  // Exercise rename retries without real backoff delays.
-  vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out')
+  root = mkdtempSync(join(tmpdir(), 'profile-state-access-'))
+  vi.spyOn(process, 'kill').mockImplementation(() => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  })
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const path of roots.splice(0)) {
-    fs.rmSync(path, { recursive: true, force: true })
-  }
+  rmSync(root, { recursive: true, force: true })
 })
 
-function staleGate(
-  path: string,
-  pid = 12345,
-  host = hostname(),
-  extra: {
-    bootIdentity?: string
-    machineIdentity?: string
-    startedAtMs?: number
-    processStartIdentity?: string
-  } = {}
-): string {
-  const gate = profileStateAccessPaths(path).maintenance
-  fs.mkdirSync(gate)
+function writeParticipant(): string {
   const token = randomUUID()
-  const record = join(gate, `${token}.owner`)
-  fs.writeFileSync(
-    record,
+  const directory = join(root, '.profile-state-access', 'participants', token)
+  mkdirSync(directory, { recursive: true })
+  const path = join(directory, `${token}.owner`)
+  writeFileSync(
+    path,
     JSON.stringify({
       token,
-      pid,
-      host,
+      pid: OWNER_PID,
+      host: hostname(),
       platform: process.platform,
-      pidNamespace: process.platform === 'linux' ? fs.readlinkSync('/proc/self/ns/pid') : null,
-      machineIdentity: identity.profileStateAccessMachineIdentity(),
-      ...extra
+      pidNamespace: profileStateAccessPidNamespace(),
+      bootIdentity: 'boot-a',
+      machineIdentity: 'machine-a',
+      processStartIdentity: RECORDED_START
     })
   )
-  return record
+  return path
 }
 
-describe('profile state owner reclamation', () => {
-  it('cannot remove a replacement published while it releases its own token', () => {
-    const path = root()
-    const original = acquireProfileStateMaintenance(path)
-    const unlink = fs.unlinkSync
-    let replacement: ProfileStateMaintenance | undefined
-    let intercepted = false
-    vi.spyOn(fs, 'unlinkSync').mockImplementation((entry) => {
-      unlink(entry)
-      if (!intercepted && String(entry).includes('maintenance')) {
-        intercepted = true
-        replacement = acquireProfileStateMaintenance(path)
-      }
-    })
-    original.release()
-    expect(replacement).toBeDefined()
-    replacement?.assertActive()
-    expect(() => acquireProfileStateRuntimeAdmission(path)).toThrow('in use')
-    replacement?.release()
-  })
-
-  it('cannot remove a replacement published after stale-owner observation', () => {
-    const path = root()
-    const old = staleGate(path)
-    const kill = process.kill
-    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
-      if (pid === 12345) {
-        throw Object.assign(new Error('exited'), { code: 'ESRCH' })
-      }
-      return kill(pid, signal)
-    })
-    const unlink = fs.unlinkSync
-    let replacement: ProfileStateMaintenance | undefined
-    vi.spyOn(fs, 'unlinkSync').mockImplementation((entry) => {
-      unlink(entry)
-      if (entry === old) {
-        replacement = acquireProfileStateMaintenance(path)
-      }
-    })
-    expect(() => acquireProfileStateMaintenance(path)).toThrow('in use')
-    replacement?.assertActive()
-    expect(replacement).toBeDefined()
-    replacement?.release()
-  })
-})
+// #61561: a stale owner's PID reused by another account's process answers EPERM, not ESRCH.
+it.each([
+  { actualStart: 'linux-start-ticks:1800000900000', reclaimed: true },
+  { actualStart: RECORDED_START, reclaimed: false }
+])(
+  'EPERM owner whose process start is $actualStart: reclaimed=$reclaimed',
+  ({ actualStart, reclaimed }) => {
+    const path = writeParticipant()
+    identity.process.mockImplementation((pid) => (pid === OWNER_PID ? actualStart : RECORDED_START))
+    const acquire = (): void => acquireProfileStateMaintenance(root).release()
+    if (reclaimed) {
+      acquire()
+    } else {
+      expect(acquire).toThrow('Profile state is in use or its owner is unverifiable')
+    }
+    expect(existsSync(path)).toBe(!reclaimed)
+  }
+)

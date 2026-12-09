@@ -16,7 +16,9 @@ export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export function isOrcadExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:rg|spawn-helper|orca-provider-exec)$/.test(filename)
+  return /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
+    filename
+  )
 }
 
 export function orcadBunRuntimeFilename(target: string): string {
@@ -84,6 +86,7 @@ export const ORCAD_NODE_PTY_JS_ARTIFACTS = [
 export function orcadNodePtySlotFiles(target: string): string[] {
   if (isWindowsTarget(target)) {
     return [
+      'journal-file-lock.exe',
       'conpty.node',
       'conpty_console_list.node',
       'conpty/conpty.dll',
@@ -94,7 +97,9 @@ export function orcadNodePtySlotFiles(target: string): string[] {
       'winpty-agent.exe'
     ]
   }
-  return target.startsWith('darwin-') ? ['pty.node', 'spawn-helper'] : ['pty.node']
+  return target.startsWith('darwin-')
+    ? ['journal-file-lock', 'pty.node', 'spawn-helper']
+    : ['journal-file-lock', 'pty.node']
 }
 
 export function orcadNodePtyNativeArtifacts(target: string): string[] {
@@ -105,8 +110,6 @@ export const ORCAD_PARCEL_WATCHER_ENTRY = 'node_modules/@parcel/watcher/index.js
 export const ORCAD_PARCEL_WATCHER_NATIVE = 'node_modules/@parcel/watcher/watcher.node'
 export const ORCAD_EMOJI_SHORTCODE_DATASET =
   'node_modules/emojibase-data/en/shortcodes/emojibase.json'
-// linear-sdk.ts loads it through createRequire, which the server bundle cannot follow.
-export const ORCAD_LINEAR_SDK_ENTRY = 'node_modules/@linear/sdk/index.js'
 
 export const ORCAD_VERSION = '0.1.0'
 export const ORCAD_LAUNCHER_FILENAME = 'orcad.js'
@@ -159,7 +162,11 @@ export function orcadTemplatePackagedRipgrep(
   if (reference === undefined) {
     return null
   }
-  if (schemaVersion !== 4 || reference !== true || target.startsWith('darwin-')) {
+  if (
+    reference !== true ||
+    (schemaVersion === 4 && target.startsWith('darwin-')) ||
+    (schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6)
+  ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
   return orcadRipgrepArtifact(target)
@@ -218,8 +225,11 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
       throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} names an unsafe asset path: ${String(path)}`)
     }
     const slotPath = `${ORCAD_MOBILE_WEB_DIR}/${path}`
-    // The asset's brotli copy, served to phones that inflate it; mirrors mobileWebBundleBrotliPath.
-    return 'brotliByteLength' in entry ? [slotPath, `${slotPath}.br`] : [slotPath]
+    // Compressed non-entrypoint assets ship only as .br; entrypoint stays raw for direct HTML checks.
+    if ('brotliByteLength' in entry) {
+      return path === 'index.html' ? [slotPath, `${slotPath}.br`] : [`${slotPath}.br`]
+    }
+    return [slotPath]
   })
   return filenames.sort(compareCodeUnits)
 }
@@ -254,6 +264,17 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'journal-sql-reader-entry.js' },
   // Terminal agent identity SQL runs in this worker thread, off the hook server's loop.
   { filename: 'agent-identity-worker-entry.js' },
+  // Bot stores' SQL (items) runs in this worker thread, off the event loop.
+  { filename: 'bots-db-worker-entry.js' },
+  // Codex launch trust grants edit configs and the ownership ledger in this worker thread.
+  { filename: 'codex-project-trust-worker-entry.js' },
+  { filename: 'codex-history-disk-usage-worker-entry.js' },
+  { filename: 'codex-account-copies-worker-entry.js' },
+  // Routine GitHub cache saves commit in this worker thread, off the event loop.
+  { filename: 'github-cache-writer-worker-entry.js' },
+  { filename: 'codex-rollout-history-references-worker-entry.js' },
+  // Orchestration read queries (connector worker activity) run in this worker thread, off the event loop.
+  { filename: 'orchestration-reader-entry.js' },
   { filename: ORCAD_PORT_SCAN_COMMAND_WORKER_ENTRY },
   // Forked so transcript parsing stays off the server's event loop.
   { filename: ORCAD_SESSION_SCANNER_SERVICE_ENTRY },
@@ -264,8 +285,13 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'claude-profile-setup-worker-entry.js' },
   // Claude fork and rewind copy a transcript in a worker thread, off the event loop.
   { filename: 'claude-conversation-fork-worker-entry.js' },
+  // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.
+  { filename: 'usage-scan-worker-entry.js' },
+  { filename: 'workspace-space-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).
   { filename: 'stt-worker.js' },
+  // Reads a Drive PDF's text off the event loop for `orca drive read`.
+  { filename: 'google-pdf-text-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
   { filename: ORCAD_COMPUTER_SIDECAR_ENTRY },
   ...ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS.map((filename) => ({ filename })),
@@ -276,7 +302,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_PARCEL_WATCHER_ENTRY },
   { filename: ORCAD_PARCEL_WATCHER_NATIVE },
   { filename: ORCAD_EMOJI_SHORTCODE_DATASET },
-  { filename: ORCAD_LINEAR_SDK_ENTRY },
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
@@ -288,6 +313,38 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
+
+const PACKAGED_COMMON_ALLOWED_PREFIXES = [
+  'app.asar.unpacked/out/mobile-web/',
+  'app.asar.unpacked/out/cli/',
+  'node_modules/'
+] as const
+
+/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
+export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.includes('\\') ||
+    value.includes('\0') ||
+    value.includes(':')
+  ) {
+    return false
+  }
+  if (!PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+    return false
+  }
+  return value
+    .split('/')
+    .every(
+      (segment) =>
+        segment !== '' &&
+        segment !== '.' &&
+        segment !== '..' &&
+        !segment.endsWith('.') &&
+        !segment.endsWith(' ')
+    )
+}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

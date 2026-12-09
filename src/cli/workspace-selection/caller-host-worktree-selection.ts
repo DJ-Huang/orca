@@ -8,7 +8,7 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host'
+} from '../../shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '../../shared/orchestration/orchestration-compatibility-evidence'
 import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeClient } from '../runtime/client'
@@ -128,6 +128,15 @@ function enclosingWorkspaceOwners(
     }
   }
   return [...owners.values()]
+}
+
+/** More than one workspace owns cwd, so only the caller's own workspace can pick between them. */
+export function hasEnclosingOwnerTie(
+  catalog: readonly CatalogRow[],
+  cwd: string,
+  hostId: ExecutionHostId
+): boolean {
+  return enclosingWorkspaceOwners(catalog, cwd, hostId).length > 1
 }
 
 /** Workspace ownership stays separate from project inference: siblings can share a checkout. */

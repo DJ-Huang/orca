@@ -1,7 +1,9 @@
+import { botAutomationWhen } from '../../bots/bot-automation-when'
+import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
+import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -11,7 +13,7 @@ import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice
 } from '../automation-page-parts'
-import { indexLatestAutomationRuns } from '../listing/automation-list-last-run'
+import { indexLatestAutomationRuns } from '../../../../../shared/automation-last-run'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { getAutomationHostDetailDisplay } from '../hosts/automation-host-detail-display'
@@ -20,7 +22,11 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
 import { automationRunErrorText } from '../runs/automation-run-error-copy'
-import { getAgentLabel } from '../authoring/automation-draft-model'
+import {
+  automationAgentLabel,
+  botRunsInChatLabel,
+  runsOnChatAgent
+} from '../authoring/automation-bot-runs-in-chat'
 import { AutomationDetailHealth } from './AutomationDetailHealth'
 import { AutomationRecentRunsRail } from './AutomationRecentRunsRail'
 import { AutomationsPageTitle } from '../AutomationsPageFrame'
@@ -32,6 +38,8 @@ type AutomationDetailProps = {
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
+  /** The name of the bot a bot automation runs as; absent when the bot is unknown. */
+  botName?: string | null
   projectDefaultBaseRef: string | null
   /** The catalog entry the selected row was listed from; absent for legacy unscoped rows. */
   hostEntry?: AutomationHostCatalogEntry | null
@@ -119,6 +127,7 @@ export function AutomationDetail({
   runs,
   projectName,
   workspaceName,
+  botName,
   projectDefaultBaseRef,
   hostEntry,
   hostLabelById,
@@ -143,14 +152,19 @@ export function AutomationDetail({
       </div>
     )
   }
-  const agentLabel =
-    getAgentCatalog().find((agent) => agent.id === automation.agentId)?.label ?? automation.agentId
+  const onChatAgent = runsOnChatAgent(automation)
+  const agentLabel = automationAgentLabel(automation)
   const runLocationLabel =
     automation.workspaceMode === 'new_per_run'
       ? (automation.baseBranch ??
         projectDefaultBaseRef ??
         t('auto.components.automations.AutomationDetail.projectDefault', 'Project default'))
-      : workspaceName
+      : ((automation.bot && botRunsInChatLabel(automation.bot, botName)) ?? workspaceName)
+  const sessionLabel = onChatAgent
+    ? t('automations.botTarget.sessionInChat', 'Continues the chat')
+    : automation.reuseSession
+      ? t('auto.components.automations.AutomationDetail.reuseLiveSession', 'Reuse live session')
+      : t('auto.components.automations.AutomationDetail.freshEachRun', 'Fresh each run')
   const sourceDisplay = getAutomationSourceDisplay(automation.sourceContext, hostLabelById, t)
   const hostDisplay = getAutomationHostDetailDisplay({
     automation,
@@ -160,9 +174,7 @@ export function AutomationDetail({
   const needsMigration = Boolean(hostEntry?.servedBy)
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
-    latestRun?.status === 'dispatch_failed'
-      ? automationRunErrorText(latestRun, getAgentLabel(automation.agentId))
-      : null
+    latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
 
   const scheduleLabel = formatUiAutomationSchedule(automation.rrule, t, intlLocale)
   const statusLabel = !automation.enabled
@@ -171,7 +183,7 @@ export function AutomationDetail({
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
       : t('auto.components.automations.AutomationDetail.active', 'Active')
   const metaParts = [
-    { key: 'schedule', value: scheduleLabel },
+    { key: 'schedule', value: automation.bot ? botAutomationWhen(automation) : scheduleLabel },
     { key: 'project', value: projectName },
     { key: 'host', value: hostDisplay.label }
   ].filter((part) => Boolean(part.value))
@@ -180,7 +192,7 @@ export function AutomationDetail({
     {
       key: 'schedule',
       label: t('auto.components.automations.AutomationDetail.repeats', 'Repeats'),
-      value: scheduleLabel
+      value: automation.bot ? botAutomationWhen(automation) : scheduleLabel
     },
     {
       key: 'grace',
@@ -213,7 +225,11 @@ export function AutomationDetail({
       label: t('auto.components.automations.AutomationDetail.2df8970cd5', 'Agent'),
       value: (
         <span className="flex min-w-0 items-center gap-2">
-          <AgentIcon agent={automation.agentId} size={14} />
+          {onChatAgent ? (
+            <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          ) : (
+            <AgentIcon agent={automation.agentId} size={14} />
+          )}
           <span className="truncate">{agentLabel}</span>
         </span>
       )
@@ -236,9 +252,7 @@ export function AutomationDetail({
     {
       key: 'session',
       label: t('auto.components.automations.AutomationDetail.15ea446b93', 'Session'),
-      value: automation.reuseSession
-        ? t('auto.components.automations.AutomationDetail.reuseLiveSession', 'Reuse live session')
-        : t('auto.components.automations.AutomationDetail.freshEachRun', 'Fresh each run')
+      value: sessionLabel
     },
     ...(sourceDisplay
       ? [
@@ -316,6 +330,7 @@ export function AutomationDetail({
         </p>
       </header>
 
+      {automation.bot ? <AutomationWontFireNote automation={automation} /> : null}
       {needsMigration ? (
         <DetailNotice>
           <span className="min-w-0">

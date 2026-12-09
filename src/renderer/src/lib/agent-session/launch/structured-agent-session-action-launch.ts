@@ -24,7 +24,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import type { StructuredAgentLaunchSettlement } from './continuation/structured-agent-launch-settlement'
 import type { ProvisionalLaunchArgs } from '../structured-agent-session-provisional-tab'
 import type { OpenedAgentSessionTab } from './pane/structured-agent-session-tab-open-through-layout-owner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function openDeclinedTerminal(
@@ -210,7 +210,13 @@ export async function openTerminalForDeclinedChat(
 }
 
 /** The terminal goes right after the declined chat, pinned as the chat is. */
-function placeReplacementAfterSource(worktreeId: string, replacement: Tab, source: Tab): void {
+function placeReplacementAfterSource(
+  worktreeId: string,
+  replacement: Tab,
+  source: Tab,
+  /** Main answered the move as today: pin this window's copy now, before the insert reads it. */
+  layoutOwnerHandled = false
+): void {
   const state = useAppStore.getState()
   state.moveUnifiedTabToGroup(replacement.id, source.groupId, {
     activate: false,
@@ -218,7 +224,7 @@ function placeReplacementAfterSource(worktreeId: string, replacement: Tab, sourc
   })
   if (Boolean(source.isPinned) !== Boolean(replacement.isPinned)) {
     const setPinned = source.isPinned ? state.pinTab : state.unpinTab
-    setPinned(replacement.id, { recordInteraction: false })
+    setPinned(replacement.id, { recordInteraction: false, layoutOwnerHandled })
   }
   insertUnifiedTabAfterAnchor(worktreeId, replacement.id, source.id)
 }
@@ -237,7 +243,7 @@ function placeReplacementThroughMain(
     ?.tabOrder.filter((id) => id !== replacement.id && rows.has(id))
   return new Promise((resolve) => {
     const placeHere = (): void => {
-      placeReplacementAfterSource(worktreeId, replacement, source)
+      placeReplacementAfterSource(worktreeId, replacement, source, true)
       resolve()
     }
     const sent = sendLayoutCommandToOwner(

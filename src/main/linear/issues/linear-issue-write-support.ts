@@ -1,5 +1,4 @@
-import type { LinearClient } from '@linear/sdk'
-import { createLinearClient } from '../requests/linear-sdk'
+import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
@@ -123,7 +122,7 @@ export async function runLinearWrite<T>(
   await acquire(signal)
   try {
     signal?.throwIfAborted()
-    const client = signal ? createLinearClient({ apiKey: entry.apiKey, signal }) : entry.client
+    const client = signal ? createLinearClient({ ...entry.credential, signal }) : entry.client
     beforeInvoke?.()
     return await write(client)
   } catch (error) {
@@ -131,7 +130,7 @@ export async function runLinearWrite<T>(
       throw error
     }
     if (isAuthError(error)) {
-      clearToken(entry.workspace.id)
+      await clearToken(entry.workspace.id)
       throw error
     }
     throw classifyLinearWriteFailure(error)
@@ -151,7 +150,7 @@ export async function runLinearLookup<T>(
     return await lookup()
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.workspace.id)
+      await clearToken(entry.workspace.id)
       throw error
     }
     if (isLinearLookupMiss(error)) {

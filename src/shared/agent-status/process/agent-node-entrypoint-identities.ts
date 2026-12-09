@@ -58,5 +58,17 @@ export const EXACT_NODE_ENTRYPOINT_IDENTITIES: readonly {
     pattern: /(?:^|\/)@unity-china\/codely-cli\/bundle\/gemini(?:\.bun)?\.js$/,
     agent: 'codely',
     processName: 'codely'
+  },
+  // Command Code's npm bin is a generic `dist/index.mjs`; its process.title cannot rename node.exe on Windows.
+  {
+    pattern: /(?:^|\/)node_modules\/command-code\/dist\/index\.mjs$/,
+    agent: 'command-code',
+    processName: 'command-code'
+  },
+  // Why: the public and internal npm shims launch the package-root cli.js under Node.
+  {
+    pattern: /(?:^|\/)node_modules\/@(?:minimax-ai|minimax)\/code\/cli\.js$/,
+    agent: 'minimax-code',
+    processName: 'minimax-code'
   }
 ]

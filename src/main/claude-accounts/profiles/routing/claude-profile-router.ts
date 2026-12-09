@@ -13,7 +13,7 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -35,7 +35,11 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import { isDirectory, listClaudeProfileHomes } from '../claude-profile-homes'
+import {
+  isDirectory,
+  listClaudeProfileHomes,
+  listClaudeProfileHomesAsync
+} from '../claude-profile-homes'
 import {
   claudeStateFile,
   readClaudeFolderLogin,
@@ -307,9 +311,11 @@ export class ClaudeProfileRouter {
       wslLinuxConfigDir: null,
       envPatch: this.launchEnv(),
       provenance: home ? `profile:${profile?.accountId}` : 'system',
-      ...(home && profile
-        ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
-        : {})
+      readingAccount: {
+        accountId: home && profile ? profile.accountId : null,
+        runtime: 'host',
+        wslDistro: null
+      }
     }
   }
 
@@ -342,5 +348,10 @@ export class ClaudeProfileRouter {
   /** Every account folder on this host, selected or not. */
   accountHomes(): string[] {
     return listClaudeProfileHomes(this.args.dataRoot)
+  }
+
+  /** Async listing of every account folder on this host, for non-blocking fallback probes. */
+  async accountHomesAsync(): Promise<string[]> {
+    return listClaudeProfileHomesAsync(this.args.dataRoot)
   }
 }

@@ -9,14 +9,14 @@ import {
   WORKSPACE_ROW_FILTER_UI_FIELDS
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../src/shared/workspace-view/workspace-host-visibility'
-import type { PersistedUIState } from '../../../../src/shared/persisted-ui-state-types'
+import type { PersistedUIState } from '../../../../src/shared/orca-profiles/persisted-ui-state-types'
 import type { WORKSPACE_VIEW_UI_FIELDS } from '../../../../src/shared/workspace-view/workspace-view-ui-fields'
 import type { FilterState } from './workspace-list-types'
 import type {
   AgentActivityDisplayMode,
   ProjectOrderBy,
   WorktreeCardProperty
-} from '../../../../src/shared/ui-chrome-types'
+} from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../src/shared/worktree/row-display/card-properties'
 import {
   WORKSPACE_GROUP_BY_CHOICES,
@@ -85,6 +85,11 @@ const SORT_BY_VALUES: readonly string[] = WORKSPACE_SORT_BY_CHOICES.map((choice)
 
 function isGroupBy(value: string | undefined): value is PersistedUIState['groupBy'] {
   return value !== undefined && GROUP_BY_VALUES.includes(value)
+}
+
+/** A view remembered by an older build may hold a retired grouping (Host); draw it by project. */
+export function withSupportedGroupBy(view: MobileViewState): MobileViewState {
+  return isGroupBy(view.groupBy) ? view : { ...view, groupBy: INITIAL_MOBILE_VIEW.groupBy }
 }
 
 function isSortBy(value: string | undefined): value is PersistedUIState['sortBy'] {

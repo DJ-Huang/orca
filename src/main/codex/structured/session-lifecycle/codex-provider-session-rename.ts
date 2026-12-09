@@ -9,7 +9,7 @@ import { resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
-import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host'
+import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
@@ -90,6 +90,10 @@ export async function renameCodexProviderSession(input: {
   const { session, providerSessionId, name } = input
   const live = session && !session.ended && !session.connection.closed ? session : null
   if (live?.threadId === providerSessionId) {
+    // Ephemeral threads reject metadata updates in Codex and never appear in its history.
+    if (live.ephemeral) {
+      return
+    }
     await setThreadName(
       (method, params, options) => live.connection.request(method, params, options),
       providerSessionId,

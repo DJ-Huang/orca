@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 import { lstat, readdir } from 'node:fs/promises'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   CloneTargetArgs,
   CloneTargetCheck
@@ -79,7 +79,10 @@ export async function checkCloneTarget(
   const folderName = basename(clonePath)
   const reason = await findCloneTargetConflict(clonePath, args.url, findSaved, hostId)
   if (!reason) {
-    return { status: 'free', folderName }
+    const existing = await lstat(clonePath).catch(() => null)
+    return existing?.isDirectory()
+      ? { status: 'free', folderName, existingDirectory: true }
+      : { status: 'free', folderName }
   }
   return {
     status: 'taken',

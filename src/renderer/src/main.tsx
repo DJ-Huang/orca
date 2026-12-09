@@ -16,20 +16,26 @@ import {
   readCachedPluginAppTheme
 } from './app-shell/appearance/document-theme'
 import { installTypingLatencyDiagnostic } from './diagnostics/typing-latency/diagnostic'
+import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-gesture-wake'
+import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
-import { shouldEnableReactGrab } from './diagnostics/react-commits/react-grab-dev-gate'
+import { installOwnerNoticeSound } from './attention/owner-notice-sound'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import './lib/pane-manager/terminal-rendering/pane-webgl-renderer'
 import { primeTerminalWebglAddon } from './lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'
 import { SkillWarningPreviewLauncher } from './components/skills/installation/preview/SkillWarningPreviewLauncher'
-import { installBrowserClientPageRenderer } from './components/browser-pane/browser-client-page-renderer-installation'
-import { registerBrowserClientPageGuestMessageHandler } from './components/browser-pane/browser-client-page-retained-elements'
+import { installBrowserClientPageRenderer } from './components/browser-pane/host-guest/client-pages/browser-client-page-renderer-installation'
+import { registerBrowserClientPageGuestMessageHandler } from './components/browser-pane/host-guest/client-pages/browser-client-page-retained-elements'
 import { handleGuestWindowCloseMessage } from './components/browser-pane/host-guest/lifecycle/browser-page-window-close'
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { applyWindowMaterialToDocument } from './app-shell/appearance/window-material-runtime'
+import {
+  trackPageFocusLossForTerminalIme,
+  trackWindowMoveTerminalFocusRelease
+} from './components/terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)
@@ -38,19 +44,14 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics()
 installTypingLatencyDiagnostic()
+installFocusedHostGestureWake()
+import.meta.hot?.dispose(installRelayedWslHostStatuses())
 installAppKeyboardRouter()
+installOwnerNoticeSound()
 installAutomationHostDiagnostic()
-
-if (
-  import.meta.env.DEV &&
-  shouldEnableReactGrab({
-    dev: import.meta.env.DEV,
-    enableFlag: import.meta.env.VITE_ENABLE_REACT_GRAB
-  })
-) {
-  void import('react-grab').then(({ init }) => init())
-  void import('react-grab/styles.css')
-}
+// Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
+trackPageFocusLossForTerminalIme()
+trackWindowMoveTerminalFocusRelease()
 
 applyWindowMaterialToDocument()
 const cachedPluginTheme = readCachedPluginAppTheme()

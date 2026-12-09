@@ -1,11 +1,8 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
-import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
-import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
+import type { SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
-import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import { createAbortError } from './process-capture/abort-error'
-import { killSpawnedCommandTree } from './process-capture/spawned-command-tree-kill'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -24,8 +21,12 @@ import {
   resolveGitCommandWithoutProbe
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
-import { nonInteractiveGitEnv, untranslatedGitOutputEnv } from './git-environment/git-process-env'
-import { gitSpawn } from './git-spawn'
+import {
+  gitOptionalLocksDisabledEnv,
+  nonInteractiveGitEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
+import { attachGitStreamChildTermination, spawnGitStreamChild } from './git-stream-child-spawn'
 import { acquireGitAdmission } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -59,9 +60,14 @@ function streamInSpan(
     if (checkoutRoutingReady) {
       await checkoutRoutingReady
     }
+    // WSL command resolution forwards GIT_OPTIONAL_LOCKS from gitOptions.env into the guest command.
+    const initialEnv =
+      options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
+        ? gitOptionalLocksDisabledEnv(options.env)
+        : options.env
     const gitOptions: GitExecOptions = {
       cwd: options.cwd,
-      ...(options.env ? { env: options.env } : {}),
+      ...(initialEnv ? { env: initialEnv } : {}),
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
@@ -98,64 +104,32 @@ function streamInSpan(
           return
         }
         const stdio: SpawnOptions['stdio'] = ['ignore', 'pipe', 'pipe']
+        const gitEnvRecipe: GitEnvRecipe | undefined =
+          gitOptions.env === undefined
+            ? {
+                nonInteractive: true,
+                ...(options.optionalLocksDisabled ? { optionalLocksDisabled: true } : {})
+              }
+            : undefined
+        const env =
+          gitOptions.env === undefined
+            ? undefined
+            : options.optionalLocksDisabled
+              ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(gitOptions.env))
+              : nonInteractiveGitEnv(gitOptions.env)
         const spawnOptions = {
           cwd: options.cwd,
-          env: nonInteractiveGitEnv(gitOptions.env),
+          ...(env !== undefined ? { env } : {}),
+          ...(gitEnvRecipe ? { gitEnvRecipe } : {}),
           stdio,
           wslDistro: options.wslDistro,
           windowsHide: true
         }
-        const ownedPosixGroup = process.platform !== 'win32' && !command.wsl
-        let child: ChildProcess
-        if (ownedPosixGroup) {
-          child = spawnNativeProcess(
-            command.binary,
-            command.args,
-            {
-              cwd: command.cwd,
-              env: untranslatedGitOutputEnv(spawnOptions.env),
-              stdio,
-              windowsHide: true,
-              detached: true
-            },
-            undefined,
-            recordSubprocessSpawn
-          )
-        } else if (command.wslMode === 'direct-git') {
-          const spawnStartedAt = performance.now()
-          child = spawn(command.binary, command.args, {
-            cwd: command.cwd,
-            env: untranslatedGitOutputEnv(spawnOptions.env),
-            stdio: spawnOptions.stdio,
-            windowsHide: true
-          })
-          recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
-        } else {
-          child = gitSpawn(args, spawnOptions)
-        }
+        const spawned = spawnGitStreamChild(command, args, spawnOptions)
+        const { child } = spawned
         let stopping = false
-        let groupTermination: ReturnType<typeof createPosixGroupTermination> | undefined
-        let terminationReported = false
-        terminationState.current = new Promise<void>((resolveTermination) => {
-          const reportTermination = (): void => {
-            if (terminationReported) {
-              return
-            }
-            terminationReported = true
-            resolveTermination()
-          }
-          if (ownedPosixGroup) {
-            groupTermination = createPosixGroupTermination(child, reportTermination)
-            child.once('close', groupTermination.close)
-          } else {
-            child.once('close', reportTermination)
-          }
-          child.once('error', () => {
-            if (!child.pid) {
-              reportTermination()
-            }
-          })
-        })
+        const lifecycle = attachGitStreamChildTermination(spawned, () => stopping)
+        terminationState.current = lifecycle.terminated
 
         // Retain an error observer after parser cleanup, including failed-spawn races.
         child.on('error', () => {})
@@ -166,11 +140,7 @@ function streamInSpan(
             return
           }
           stopping = true
-          if (groupTermination) {
-            void groupTermination.stop()
-          } else {
-            void killSpawnedCommandTree(child)
-          }
+          lifecycle.stop()
         }
 
         let settled = false
@@ -190,6 +160,9 @@ function streamInSpan(
           }
           child.stdout?.off('data', onStdoutData)
           child.stderr?.off('data', onStderrData)
+          if ('discardOutput' in child) {
+            child.discardOutput()
+          }
           child.off('error', onError)
           child.off('close', onClose)
           options.signal?.removeEventListener('abort', onAbort)
@@ -245,7 +218,10 @@ function streamInSpan(
           stderr += stderrDecoder.write(chunk)
         }
         function onError(error: Error): void {
-          if (groupTermination && child.pid) {
+          if (lifecycle.shouldIgnoreError(error)) {
+            return
+          }
+          if (lifecycle.shouldStopOnError(error)) {
             stopChild()
           }
           finish(error)

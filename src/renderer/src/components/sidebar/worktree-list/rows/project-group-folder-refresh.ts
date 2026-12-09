@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
@@ -161,7 +161,12 @@ export async function refreshFolderProjectGroup(
       continue
     }
     const repo = ownedRepos().find((candidate) => candidate.id === entry.projectId)
-    if (repo && (await dependencies.moveProjectToGroup(repo, resolveTargetGroup(repo.path).id))) {
+    if (
+      repo &&
+      (await dependencies.moveProjectToGroup(repo, resolveTargetGroup(repo.path).id, undefined, {
+        errorFeedback: 'silent'
+      }))
+    ) {
       movedCount++
     }
   }

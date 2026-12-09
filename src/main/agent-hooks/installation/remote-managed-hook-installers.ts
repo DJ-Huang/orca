@@ -9,7 +9,7 @@ import type {
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
-import { codelyHookService, geminiHookService } from './gemini-family-hook-service'
+import { codelyHookService, geminiHookService } from '../../gemini/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'

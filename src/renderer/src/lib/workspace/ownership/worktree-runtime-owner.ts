@@ -3,8 +3,8 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   UNRESOLVED_OWNER_HOST_ID
-} from '../../../../../shared/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
@@ -28,7 +28,7 @@ import {
   type HostAuthority
 } from '../../../../../shared/execution-host/host-authority'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
-import { getFloatingWorkspaceOperationRoute } from './worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from './fixed-workspace-operation-route'
 import { resolveExplicitWorktreeOperationRouteResult } from './worktree-operation-catalog-route'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
 
@@ -52,9 +52,9 @@ export function getKnownExecutionHostIdForWorktree(
   if (!worktreeId) {
     return 'local'
   }
-  const floatingRoute = getFloatingWorkspaceOperationRoute(worktreeId)
-  if (floatingRoute) {
-    return floatingRoute.executionHostId
+  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId)
+  if (fixedRoute) {
+    return fixedRoute.executionHostId
   }
   const activeHostId = getActiveWorkspaceExecutionHostId(state, worktreeId)
   if (activeHostId) {

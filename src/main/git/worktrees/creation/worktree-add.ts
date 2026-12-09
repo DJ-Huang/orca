@@ -1,32 +1,29 @@
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type { LocalBaseRefRefreshResult } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitConfigWrite } from './worktree-config-write'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
   fastForwardCheckedOutLocalBaseAfterCreate,
   getLocalBaseRefUpdateSuggestionForWorktreeCreate,
-  parseRemoteTrackingLocalBaseRef,
   refreshLocalBaseRefForWorktreeCreate
 } from './worktree-base-refresh'
+import { parseRemoteTrackingLocalBaseRef } from './remote-tracking-local-base-ref'
 import { resolveWorktreeBaseCommitOid } from './worktree-base-ref-probe'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
   GitWorktreeExecOptions
 } from '../worktree-operation-options'
-import {
-  gitExecOptions,
-  resolveWorktreeAddTimeoutMs,
-  worktreeAddTimeoutMessage
-} from '../worktree-operation-options'
+import { gitExecOptions, worktreeAddTimeoutMessage } from '../worktree-operation-options'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
+import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 
 export type WorktreeAddBaseContext = Pick<AddWorktreeResult, 'localBaseRefUpdateSuggestion'> & {
   effectiveBase: string
@@ -102,16 +99,16 @@ export async function persistWorktreeCreationBase(
 ): Promise<void> {
   const configKey = `branch.${branch}.base`
   try {
-    await gitExecFileAsync(['config', '--local', '--replace-all', configKey, effectiveBase], {
-      ...gitExecOptions(worktreePath, options)
-    })
+    await gitConfigWrite(
+      ['config', '--local', '--replace-all', configKey, effectiveBase],
+      worktreePath,
+      options
+    )
   } catch (error) {
     console.warn(`addWorktree: failed to set ${configKey} for ${worktreePath}`, error)
     try {
       // Clear stale lineage if replacing reused branch metadata fails.
-      await gitExecFileAsync(['config', '--local', '--unset-all', configKey], {
-        ...gitExecOptions(worktreePath, options)
-      })
+      await gitConfigWrite(['config', '--local', '--unset-all', configKey], worktreePath, options)
     } catch (unsetError) {
       console.warn(
         `addWorktree: failed to unset stale ${configKey} for ${worktreePath}`,
@@ -141,9 +138,11 @@ export async function configurePushAutoSetupRemote(
       }
     }
     if (!alreadySet) {
-      await gitExecFileAsync(['config', '--local', 'push.autoSetupRemote', 'true'], {
-        ...gitExecOptions(worktreePath, options)
-      })
+      await gitConfigWrite(
+        ['config', '--local', 'push.autoSetupRemote', 'true'],
+        worktreePath,
+        options
+      )
     }
   } catch (error) {
     console.warn(`addWorktree: failed to set push.autoSetupRemote for ${worktreePath}`, error)
@@ -171,9 +170,11 @@ export async function trackSameNameRemoteBase(
   }
   try {
     // Git 1.8+ resolves slash-containing remote names via fetch refspecs without another probe.
-    await gitExecFileAsync(['branch', '--set-upstream-to', effectiveBase, branch], {
-      ...gitExecOptions(worktreePath, options)
-    })
+    await gitConfigWrite(
+      ['branch', '--set-upstream-to', effectiveBase, branch],
+      worktreePath,
+      options
+    )
     return true
   } catch (error) {
     console.warn(`addWorktree: failed to track ${effectiveBase} for ${branch}`, error)
@@ -233,7 +234,7 @@ async function performAddWorktree(
   // Wait for background removal ownership to end before reusing its path or branch.
   assertNoPendingWorktreeRemovalConflict(repoPath, { worktreePath, branch })
   let baseContext: WorktreeAddBaseContext | undefined
-  const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'add']
+  const args = ['worktree', 'add']
   let effectiveBase: string | undefined
   if (options.trackRemoteBranch && !baseBranch) {
     throw new Error('Reuse branch requires a remote-tracking ref when the local branch is missing.')
@@ -262,7 +263,8 @@ async function performAddWorktree(
           'Reuse branch requires a remote-tracking ref when the local branch is missing.'
         )
       }
-      args.push(effectiveBase)
+      // Pin to the probed commit OID when available so creation and failure cleanup share one start point.
+      args.push(baseContext.effectiveBaseOid ?? effectiveBase)
     }
   }
   // Read Git's existing stderr meter without requesting extra progress output.
@@ -271,12 +273,16 @@ async function performAddWorktree(
       ? createWorktreeCheckoutProgressReader(options.onCheckoutProgress)
       : null
   try {
-    await gitExecFileAsync([...(await checkoutWorkersArgs), ...args], {
-      ...gitExecOptions(repoPath, options),
-      ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
-      // Resolve per call so later environment overrides take effect.
-      timeout: resolveWorktreeAddTimeoutMs(),
-      ...(checkoutProgress ? { onStderr: checkoutProgress.read } : {})
+    await runWorktreeAddWithMissingRegistrationRecovery({
+      repoPath,
+      worktreePath,
+      branch,
+      base: baseContext,
+      addArgs: args,
+      checkoutWorkersArgs,
+      noCheckout,
+      options,
+      onStderr: checkoutProgress?.read
     })
   } catch (error) {
     // Settle the refresh before leaving the caller's maintenance pause on failure.

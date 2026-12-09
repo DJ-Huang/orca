@@ -31,10 +31,11 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     globalSegments: ['.cursor', 'skills'],
     workspaceSegments: null
   },
+  // Gemini CLI also reads ~/.agents/skills and warns when ~/.gemini/skills repeats a name.
   {
     id: 'gemini',
     displayName: 'Gemini CLI',
-    globalSegments: ['.gemini', 'skills'],
+    globalSegments: null,
     workspaceSegments: null
   },
   {
@@ -222,6 +223,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'minimax-code',
+    displayName: 'MiniMax Code',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
     id: 'omp',
     displayName: 'OMP',
     globalSegments: null,
@@ -272,6 +279,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'dsh',
     displayName: 'DeepSeek Harness',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
+    id: 'reasonix',
+    displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
   }

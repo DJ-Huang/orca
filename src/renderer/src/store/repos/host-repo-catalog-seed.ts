@@ -7,8 +7,12 @@ import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRepoRowIdentity } from './repo-host-identity'
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
-import { hasLiveRepoCatalogApplied, markSavedHostCatalogRow } from './saved-host-catalog-rows'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  hasLiveRepoCatalogApplied,
+  markSavedHostCatalogRow,
+  noteSavedRepoCatalogSeeded
+} from './saved-host-catalog-rows'
 
 /** Adds saved rows the store lacks; the host's next live list replaces them like any other row. */
 export function withHostCatalogSnapshotRepos(
@@ -56,6 +60,12 @@ export async function seedReposFromHostCatalogSnapshots(
     return
   }
   set((s) => {
+    for (const environmentId of Object.keys(snapshots)) {
+      const hostId = toRuntimeExecutionHostId(environmentId)
+      if (!isRemovedRuntimeHostId(hostId, s.removedRuntimeEnvironmentIds)) {
+        noteSavedRepoCatalogSeeded(get, hostId)
+      }
+    }
     const repos = withHostCatalogSnapshotRepos(
       s.repos,
       snapshots,

@@ -32,14 +32,21 @@ import {
   settleFailedAgentSessionAcquisition,
   settleFailedAgentSessionPostAcquisitionAttachment,
   type AgentSessionFailedAcquisitionSettlement
-} from '../agent-session-acquisition-failure-settlement'
+} from '../ownership/agent-session-acquisition-failure-settlement'
 import {
+  backfillAgentSessionBackground,
   initializeAgentSessionTabs,
   effectiveAgentSessionTabs,
   setAgentSessionTabVisibility,
   showAgentSessionTabs
-} from '../agent-session-tab-table'
+} from './agent-session-tab-table'
 import { commitAgentSessionFounding } from './agent-session-founding-admission'
+import {
+  forgetAgentSessionChat,
+  forgetIdleAgentSessionRecord,
+  type AgentSessionChatForget,
+  type AgentSessionIdleForget
+} from './agent-session-record-forget'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionStoreCommand =
@@ -60,12 +67,24 @@ export type AgentSessionStoreCommand =
   | { kind: 'tabs-show'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
   | {
       kind: 'tab-visibility'
+      writerFence?: Int32Array
       sessionId: string
       visible: boolean
       tabId?: string
       legacyTabIds: readonly string[]
+      /** Hide the tab but keep the chat open. */
+      background?: true
+      now?: number
     }
+  | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
+  | ({
+      kind: 'forget-idle'
+      legacyTabIds: readonly string[]
+      /** Holds no tab and isn't open in the background: the writer then never loads the tab index. */
+      tabless?: boolean
+    } & AgentSessionIdleForget)
+  | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
 
 export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> = C extends {
   kind: 'reserve' | 'found'
@@ -87,7 +106,11 @@ export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> =
                 ? AgentSessionOperationClaim
                 : C extends { kind: 'tab-visibility' }
                   ? string | null
-                  : void
+                  : C extends { kind: 'tabs-background-backfill' }
+                    ? string[]
+                    : C extends { kind: 'forget-idle' | 'forget-chat' }
+                      ? boolean
+                      : void
 
 export function agentSessionStoreCommandSelection(command: AgentSessionStoreCommand): {
   recordIds: string[]
@@ -146,8 +169,22 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
       }
     case 'tab-visibility':
       return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
+    case 'tabs-background-backfill':
+      return { recordIds: [...command.sessionIds], tabs: true }
     case 'permission-backfill':
       return { recordIds: [], missingPermission: true }
+    case 'forget-idle':
+      return {
+        recordIds: [command.sessionId],
+        legacyRecordIds: command.tabless === true ? [] : command.legacyTabIds,
+        tabs: command.tabless !== true
+      }
+    case 'forget-chat':
+      return {
+        recordIds: [...command.sessionIds],
+        legacyRecordIds: command.legacyTabIds,
+        tabs: true
+      }
   }
 }
 
@@ -208,10 +245,27 @@ export function applyAgentSessionStoreCommand(
         command.sessionId,
         command.visible,
         command.tabId,
-        command.legacyTabIds
+        command.legacyTabIds,
+        command.background === true
       )
+      // Restart quiet-chat close when a closed or backgrounded chat is reopened as a tab.
+      if (command.visible && retired === null && command.now !== undefined) {
+        const record = state.records.get(command.sessionId)
+        const lastUsedAt = record
+          ? Math.max(record.createdAt, record.lastTurn?.at ?? 0, record.reopenedAt ?? 0)
+          : 0
+        if (record && command.now - lastUsedAt >= 60_000) {
+          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
+        }
+      }
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }
+    case 'tabs-background-backfill':
+      return backfillAgentSessionBackground(state, command.sessionIds)
+    case 'forget-idle':
+      return forgetIdleAgentSessionRecord(state, command, command.legacyTabIds)
+    case 'forget-chat':
+      return forgetAgentSessionChat(state, command, command.legacyTabIds)
     case 'permission-backfill':
       for (const [id, record] of state.records) {
         if (record.permissionMode !== undefined) {

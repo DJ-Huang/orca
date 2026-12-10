@@ -49,8 +49,8 @@ export function getAgentModelProbeSpec(agentId: TuiAgent): AgentModelProbeSpec |
   if (!spec) {
     return undefined
   }
-  // OMP's `default` means the provider configured in its own settings, not a selectable model.
-  if (agentId !== 'omp') {
+  // `default` means the provider configured in the CLI's own settings, not a model ID the picker can pass.
+  if (agentId !== 'omp' && agentId !== 'codely') {
     return spec
   }
   return {

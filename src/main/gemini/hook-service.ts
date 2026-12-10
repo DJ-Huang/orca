@@ -31,6 +31,10 @@ import {
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
+  buildPosixScrubSafeEnvRestoreLines,
+  buildWindowsScrubSafeEnvRestoreLines
+} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import {
   CODELY_PROFILE,
   GEMINI_PROFILE,
   getConfigPath,
@@ -56,6 +60,8 @@ export function getManagedScript(
       'setlocal DisableDelayedExpansion',
       // Reply before guards can exit so the CLI always receives valid hook JSON.
       'echo {}',
+      // Codely scrubs KEY/TOKEN-named hook env; recover pane identity before any guard reads it.
+      ...buildWindowsScrubSafeEnvRestoreLines(),
       // Refresh endpoint credentials for PTYs that outlive an Orca restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
@@ -69,6 +75,8 @@ export function getManagedScript(
     '#!/bin/sh',
     // Reply before guards can exit so the CLI always receives valid hook JSON.
     'printf "{}\\n"',
+    // Codely scrubs KEY/TOKEN-named hook env; recover pane identity before the spool or guards read it.
+    ...buildPosixScrubSafeEnvRestoreLines(),
     ...buildPosixHookPayloadCapture(),
     ...buildPosixHookSpoolLines(profile.agent),
     // Refresh endpoint credentials for PTYs that outlive an Orca restart.

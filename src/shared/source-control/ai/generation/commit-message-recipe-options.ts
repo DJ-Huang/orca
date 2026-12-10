@@ -1,6 +1,7 @@
 import { generationOptionTokens, type GenerationArgument } from './generation-argument'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { stripAntigravityPolicyArgs } from './antigravity-recipe-options'
+import { stripCodelyPolicyArgs } from './codely-recipe-options'
 import { compactRecipeOptions, findRecipeOption } from './commit-message-generation-options'
 
 export function taskPolicyRecipeArgs(
@@ -18,6 +19,9 @@ export function taskPolicyRecipeArgs(
   }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
+  }
+  if (agent === 'codely') {
+    return stripCodelyPolicyArgs(args)
   }
   if (agent === 'codex') {
     const result = compactRecipeOptions(args, ['--sandbox', '-s']).filter(

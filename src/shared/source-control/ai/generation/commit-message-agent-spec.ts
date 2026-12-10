@@ -6,6 +6,7 @@ import {
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../agent-launch/catalog/tui-agent-selection'
 import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
+import { CODELY_COMMIT_MESSAGE_AGENT_SPEC } from './commit-message-agent-spec-codely'
 import { buildPrimaryCommitMessageAgentSpecs } from './commit-message-agent-specs-primary'
 import { buildSecondaryCommitMessageAgentSpecs } from './commit-message-agent-specs-secondary'
 import type { AiTextActionId } from '../recipes/source-control-ai-actions'
@@ -155,7 +156,8 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     parseCursorModels,
     parseAntigravityModels,
     parseLineModels
-  })
+  }),
+  codely: CODELY_COMMIT_MESSAGE_AGENT_SPEC
 }
 
 export const DEFAULT_COMMIT_MESSAGE_AGENT_ID: TuiAgent = 'claude'

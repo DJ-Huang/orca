@@ -24,6 +24,8 @@ Re-run `pnpm -C mobile install --frozen-lockfile` whenever `mobile/pnpm-lock.yam
 
 ## Dev Profiles and Parallel Instances
 
+On macOS, after installing dependencies, double-click `dev-orca.command` in Finder to run `pnpm dev`. Keep its Terminal window open while Orca is running.
+
 `pnpm dev` in a linked Git worktree uses its own profile, renderer port (from 15200), and CDP port (from 9333), so worktrees run side by side. The main checkout uses the shared `orca-dev` profile. The chosen profile and ports are printed on an `ORCA_DEV_INSTANCE` line and written to `out/dev-instance.json`.
 
 | Option                                                                  | Effect                                                     |
